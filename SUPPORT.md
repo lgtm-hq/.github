@@ -8,14 +8,21 @@ Looking for help with an LGTM HQ project? Here are the best ways to get support.
 
 Start with the project's README and docs:
 
-| Project                                                 | Documentation                   |
-| ------------------------------------------------------- | ------------------------------- |
-| [py-lintro](https://github.com/lgtm-hq/py-lintro)       | README and `docs/` directory    |
-| [turbo-themes](https://github.com/lgtm-hq/turbo-themes) | README and example projects     |
-| [lgtm-ci](https://github.com/lgtm-hq/lgtm-ci)           | README and action/workflow docs |
-| [Rustume](https://github.com/lgtm-hq/Rustume)           | README and crate-level docs     |
-| [holy-grail](https://github.com/lgtm-hq/holy-grail)     | Setup guides on the site        |
-| [homebrew-tap](https://github.com/lgtm-hq/homebrew-tap) | README                          |
+| Project                      | Documentation                   |
+| ---------------------------- | ------------------------------- |
+| [py-lintro][py-lintro]       | README and `docs/` directory    |
+| [turbo-themes][turbo-themes] | README and example projects     |
+| [lgtm-ci][lgtm-ci]           | README and action/workflow docs |
+| [Rustume][rustume]           | README and crate-level docs     |
+| [holy-grail][holy-grail]     | Setup guides on the site        |
+| [homebrew-tap][homebrew-tap] | README                          |
+
+[py-lintro]: https://github.com/lgtm-hq/py-lintro
+[turbo-themes]: https://github.com/lgtm-hq/turbo-themes
+[lgtm-ci]: https://github.com/lgtm-hq/lgtm-ci
+[rustume]: https://github.com/lgtm-hq/Rustume
+[holy-grail]: https://github.com/lgtm-hq/holy-grail
+[homebrew-tap]: https://github.com/lgtm-hq/homebrew-tap
 
 ### GitHub Issues
 
