@@ -35,17 +35,17 @@ becomes the merge commit message (squash merge), so it must follow this format:
 
 ### Types
 
-| Type       | Description                          | Version Bump |
-| ---------- | ------------------------------------ | ------------ |
-| `feat`     | New feature                          | MINOR        |
-| `fix`      | Bug fix                              | PATCH        |
-| `perf`     | Performance improvement              | PATCH        |
-| `docs`     | Documentation only                   | None         |
-| `refactor` | Code change with no feature or fix   | None         |
-| `test`     | Adding or updating tests             | None         |
-| `chore`    | Build, CI, or tooling changes        | None         |
-| `ci`       | CI configuration                     | None         |
-| `style`    | Formatting or whitespace             | None         |
+| Type       | Description                        | Version Bump |
+| ---------- | ---------------------------------- | ------------ |
+| `feat`     | New feature                        | MINOR        |
+| `fix`      | Bug fix                            | PATCH        |
+| `perf`     | Performance improvement            | PATCH        |
+| `docs`     | Documentation only                 | None         |
+| `refactor` | Code change with no feature or fix | None         |
+| `test`     | Adding or updating tests           | None         |
+| `chore`    | Build, CI, or tooling changes      | None         |
+| `ci`       | CI configuration                   | None         |
+| `style`    | Formatting or whitespace           | None         |
 
 ### Breaking Changes
 
@@ -59,8 +59,8 @@ Or include `BREAKING CHANGE:` in the commit footer.
 
 ## Linting and Formatting
 
-Where applicable, we use **[lintro](https://github.com/lgtm-hq/py-lintro)** as the
-single entry point for linting and formatting:
+Where applicable, we use **[lintro](https://github.com/lgtm-hq/py-lintro)** as
+the single entry point for linting and formatting:
 
 ```bash
 # Check for issues
@@ -70,17 +70,18 @@ uv run lintro chk
 uv run lintro fmt
 ```
 
-Do not invoke individual linters (ruff, black, prettier, etc.) directly -- use lintro
-so that configuration stays consistent.
+Do not invoke individual linters (ruff, black, prettier, etc.) directly -- use
+lintro so that configuration stays consistent.
 
 ## Pull Request Process
 
 1. **Title**: Must follow Conventional Commits (it drives the changelog).
-2. **Description**: Use the PR template. Explain *what* changed and *why*.
+2. **Description**: Use the PR template. Explain _what_ changed and _why_.
 3. **Tests**: Add or update tests to cover your changes.
 4. **CI**: All checks must pass before merge.
 5. **Review**: At least one maintainer approval is required.
-6. **Merge**: We use **squash merge** so that the PR title becomes the single commit.
+6. **Merge**: We use **squash merge** so that the PR title becomes the single
+   commit.
 
 ## Reporting Issues
 
@@ -97,5 +98,5 @@ intent.
 
 ## License
 
-By contributing to any LGTM HQ project, you agree that your contributions will be
-licensed under that project's license (typically MIT).
+By contributing to any LGTM HQ project, you agree that your contributions will
+be licensed under that project's license (typically MIT).

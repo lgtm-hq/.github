@@ -36,8 +36,8 @@ body:
     attributes:
       label: Proposed solution
       description: >-
-        How would you like this feature to work?
-        Include usage examples if helpful.
+        How would you like this feature to work? Include usage examples if
+        helpful.
 
   - type: textarea
     id: alternatives
