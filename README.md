@@ -4,7 +4,8 @@
 
 # .github
 
-**Organization-wide GitHub configs and shared presets for [LGTM HQ](https://github.com/lgtm-hq).**
+**Organization-wide GitHub configs and shared presets for
+[LGTM HQ](https://github.com/lgtm-hq).**
 
 </div>
 
@@ -18,8 +19,8 @@
 - `CONTRIBUTING.md`: Org-wide contributing guide.
 - `SECURITY.md`: Security policy and vulnerability reporting instructions.
 - `SUPPORT.md`: Where and how to get help.
-- `renovate-config.json`: Shared
-  [Renovate](https://docs.renovatebot.com/) preset.
+- `renovate-config.json`: Shared [Renovate](https://docs.renovatebot.com/)
+  preset.
 - `.github/ISSUE_TEMPLATE/`: Default issue templates.
 - `.github/PULL_REQUEST_TEMPLATE.md`: Default PR template.
 - `.github/FUNDING.yml`: GitHub Sponsors configuration.
@@ -39,12 +40,14 @@ Shared configs like `renovate-config.json` are extended by individual repos:
 }
 ```
 
-See [GitHub's documentation on default community health files][docs] for details.
+See [GitHub's documentation on default community health files][docs] for
+details.
 
 <!-- Reference URL is intentionally unwrapped for readability. -->
 <!-- markdownlint-disable MD013 -->
 
-[docs]: https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file
+[docs]:
+  https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file
 
 <!-- markdownlint-enable MD013 -->
 
@@ -83,7 +86,8 @@ and suffixed runner labels. Step-level inputs, quoted runner selection keys,
 quoted YAML expressions, other indentation styles, and reusable workflow input
 defaults are outside this custom extraction scope. Earlier inputs with flow
 collections, anchors, tags, or sequences at the key's indentation are also
-unsupported and can prevent extraction. Input defaults are maintained by lgtm-ci.
+unsupported and can prevent extraction. Input defaults are maintained by
+lgtm-ci.
 
 Both custom managers use the built-in `github-runners` datasource and dependency
 name `ubuntu`, so they update alongside literal `runs-on: ubuntu-*` labels in
@@ -93,9 +97,9 @@ the search continues to the actual runner selection.
 
 ## GitHub Actions SHA Pinning + Renovate
 
-LGTM HQ policy: pin GitHub Actions to **full commit SHAs only** — not
-movable version tags (`@v4`, `@v1.2.3`). Each SHA pin must include a trailing
-version comment so Renovate can discover and update it.
+LGTM HQ policy: pin GitHub Actions to **full commit SHAs only** — not movable
+version tags (`@v4`, `@v1.2.3`). Each SHA pin must include a trailing version
+comment so Renovate can discover and update it.
 
 ### Required format
 
@@ -140,17 +144,18 @@ Renovate can resolve the matching Git tag commit SHA for `{{newDigest}}`.
 
 CI enforcement lives in
 [lgtm-ci action pinning policy](https://github.com/lgtm-hq/lgtm-ci/blob/main/docs/workflow-contract.md#action-pinning-policy)
-(`validate-action-pinning`).
-Workflow changes that use bare SHAs or tag refs fail that check.
+(`validate-action-pinning`). Workflow changes that use bare SHAs or tag refs
+fail that check.
 
-[renovate-digest]: https://docs.renovatebot.com/modules/manager/github-actions/#digest-pinning-and-updating
+[renovate-digest]:
+  https://docs.renovatebot.com/modules/manager/github-actions/#digest-pinning-and-updating
 
 ### OSV vulnerability alerting
 
 The org Renovate preset enables `osvVulnerabilityAlerts` so Renovate opens PRs
 when OSV reports a vulnerability in a **direct manifest dependency** (for
-example, a semver range in `package.json`, `pyproject.toml`, or
-`Cargo.toml`). The dependency dashboard lists unresolved OSV findings via
+example, a semver range in `package.json`, `pyproject.toml`, or `Cargo.toml`).
+The dependency dashboard lists unresolved OSV findings via
 `dependencyDashboardOSVVulnerabilitySummary: unresolved`. Security-related
 Renovate PRs add the `security` label (alongside `dependencies`) and include a
 `[SECURITY]` commit-message suffix.
@@ -168,9 +173,9 @@ from the npm registry.
 
 ### Bot commits on Renovate branches
 
-Renovate treats a branch as modified, and stops rebasing, bumping or
-automerging it, as soon as a commit from another Git author lands on it. The
-org preset lists org bots that legitimately commit on top of Renovate PRs in
+Renovate treats a branch as modified, and stops rebasing, bumping or automerging
+it, as soon as a commit from another Git author lands on it. The org preset
+lists org bots that legitimately commit on top of Renovate PRs in
 `gitIgnoredAuthors`, so those PRs stay under Renovate's control. Today those
 are:
 
@@ -182,16 +187,16 @@ are:
 
 For each bot, both its legacy author email and the
 `<bot-user-id>+<login>@users.noreply.github.com` email GitHub uses for App bot
-accounts are listed, because Renovate matches the author email exactly. The
-bot user id is the bot account's id, not the App id:
+accounts are listed, because Renovate matches the author email exactly. The bot
+user id is the bot account's id, not the App id:
 `gh api 'users/<login>' --jq .id`.
 
 Because those branches are updatable again, every rebase drops the bots'
 commits. For `lgtm-digest-bump[bot]` the rebase triggers a fresh candidate
-build. For `lgtm-ai-bot[bot]`, regenerated artifacts are recreated by the
-repo's regen workflow, and no-op CI re-trigger commits do not matter. A
-substantive fix that must survive rebases needs Renovate's `stop-updating`
-label on the PR, or it must land in a separate PR.
+build. For `lgtm-ai-bot[bot]`, regenerated artifacts are recreated by the repo's
+regen workflow, and no-op CI re-trigger commits do not matter. A substantive fix
+that must survive rebases needs Renovate's `stop-updating` label on the PR, or
+it must land in a separate PR.
 
 `updateNotScheduled: false` confines updates to existing branches (rebases and
 version bumps) to the preset's schedule window. That limits when rebases happen,
