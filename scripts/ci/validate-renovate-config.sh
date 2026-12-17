@@ -87,3 +87,25 @@ jq -e '
 
 # Exercise runner extraction with JavaScript regexes and fixture workflows.
 node --test tests/renovate-runner-images.test.cjs
+# TypeScript 6 hold for Astro sites that run `astro check` (withastro/astro#17268).
+# Scoped by repo and package file so non-Astro packages keep getting TypeScript 7.
+jq -e '
+  [.packageRules[]?
+   | select(.matchPackageNames == ["typescript"])
+   | select(.allowedVersions == "<7")
+   | select((.matchRepositories // []) == [
+       "lgtm-hq/ai-skills",
+       "lgtm-hq/holy-grail",
+       "lgtm-hq/lgtm-ci",
+       "lgtm-hq/podex",
+       "lgtm-hq/py-lintro",
+       "lgtm-hq/Rustume"
+     ])
+   | select((.matchFileNames // []) == [
+       "package.json",
+       "apps/site/package.json",
+       "frontend/package.json"
+     ])
+   | select(.description | test("astro/issues/17268"))
+  ] | length == 1
+' renovate-config.json
