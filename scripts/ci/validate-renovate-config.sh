@@ -93,8 +93,19 @@ jq -e '
   [.packageRules[]?
    | select(.matchPackageNames == ["typescript"])
    | select(.allowedVersions == "<7")
-   | select((.matchRepositories // []) | length > 0)
-   | select((.matchFileNames // []) | length > 0)
+   | select((.matchRepositories // []) == [
+       "lgtm-hq/ai-skills",
+       "lgtm-hq/holy-grail",
+       "lgtm-hq/lgtm-ci",
+       "lgtm-hq/podex",
+       "lgtm-hq/py-lintro",
+       "lgtm-hq/Rustume"
+     ])
+   | select((.matchFileNames // []) == [
+       "package.json",
+       "apps/site/package.json",
+       "frontend/package.json"
+     ])
    | select(.description | test("astro/issues/17268"))
   ] | length == 1
 ' renovate-config.json
