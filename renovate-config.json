@@ -201,7 +201,13 @@
     },
     {
       "description": "The bun runtime is pinned as bun, oven-sh/bun and oven/bun; @types/bun pins bun-types to the runtime release exactly. Move runtime and types together. setup-bun is independent and stays out.",
-      "matchPackageNames": ["bun", "oven-sh/bun", "oven/bun", "@types/bun", "bun-types"],
+      "matchPackageNames": [
+        "bun",
+        "oven-sh/bun",
+        "oven/bun",
+        "@types/bun",
+        "bun-types"
+      ],
       "groupName": "bun",
       "groupSlug": "bun"
     },
