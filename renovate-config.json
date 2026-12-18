@@ -186,11 +186,36 @@
         "jest-**",
         "playwright",
         "@playwright/**",
+        "playwright-core",
         "mocha",
         "chai",
         "bats",
         "bats-**"
       ]
+    },
+    {
+      "description": "uv is pinned under three names: the setup-uv version input (astral-sh/uv), COPY --from images (ghcr.io/astral-sh/uv) and regex pins (uv). Bump every copy in one PR so CI, images and uv.lock use the same uv. setup-uv and uv-build are independent and stay out.",
+      "matchPackageNames": ["astral-sh/uv", "ghcr.io/astral-sh/uv", "uv"],
+      "groupName": "uv",
+      "groupSlug": "uv"
+    },
+    {
+      "description": "The bun runtime is pinned as bun, oven-sh/bun and oven/bun; @types/bun pins bun-types to the runtime release exactly. Move runtime and types together. setup-bun is independent and stays out.",
+      "matchPackageNames": [
+        "bun",
+        "oven-sh/bun",
+        "oven/bun",
+        "@types/bun",
+        "bun-types"
+      ],
+      "groupName": "bun",
+      "groupSlug": "bun"
+    },
+    {
+      "description": "pagefind (index builder) and @pagefind/* (UI that reads the index) are released together from Pagefind/pagefind and must stay on the same version.",
+      "matchPackageNames": ["pagefind", "@pagefind/**"],
+      "groupName": "pagefind",
+      "groupSlug": "pagefind"
     },
     {
       "matchUpdateTypes": ["minor", "major"],
