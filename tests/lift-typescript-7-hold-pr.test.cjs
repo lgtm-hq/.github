@@ -207,3 +207,45 @@ test("a malformed ref SHA fails the run", () => {
   assert.match(stderr, /no valid commit SHA/);
   assert.deepEqual(writes(calls), []);
 });
+
+test("a failed file fetch on the base fails the run instead of reading as no hold", () => {
+  const state = baseState();
+  state.failContents = true;
+  const { status, stderr, calls } = run(state);
+  assert.notEqual(status, 0);
+  assert.match(stderr, /fetching renovate-config\.json/);
+  assert.deepEqual(writes(calls), []);
+});
+
+test("a failed file fetch on the branch fails the run", () => {
+  const state = baseState();
+  state.refs[BRANCH] = addCommit(state, WITH_HOLD, [state.refs.main]);
+  state.prs.push({
+    number: 7,
+    state: "OPEN",
+    mergedAt: null,
+    isCrossRepository: false,
+    headRefName: BRANCH,
+  });
+  state.failContents = true;
+  const { status, stderr, calls } = run(state);
+  assert.notEqual(status, 0);
+  assert.match(stderr, /fetching renovate-config\.json/);
+  assert.deepEqual(writes(calls), []);
+});
+
+test("an unreadable preset on the branch fails the run", () => {
+  const state = baseState();
+  state.refs[BRANCH] = addCommit(state, "{ not json", [state.refs.main]);
+  state.prs.push({
+    number: 7,
+    state: "OPEN",
+    mergedAt: null,
+    isCrossRepository: false,
+    headRefName: BRANCH,
+  });
+  const { status, stderr, calls } = run(state);
+  assert.notEqual(status, 0);
+  assert.match(stderr, /removing the hold/);
+  assert.deepEqual(writes(calls), []);
+});

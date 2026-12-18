@@ -84,6 +84,10 @@ if (args[0] === "pr" && args[1] === "list") {
     const commit = state.commits[match[1]];
     emit({ sha: match[1], tree: { sha: commit.tree }, parents: commit.parents.map((parent) => ({ sha: parent })) });
   } else if (method === "GET" && (match = /^contents\/renovate-config\.json\?ref=(\w+)$/.exec(route))) {
+    if (state.failContents) {
+      process.stdout.write('{"message":"Server Error","status":"500"}');
+      process.exit(1);
+    }
     process.stdout.write(state.blobs[state.trees[state.commits[match[1]].tree]]);
   } else if (route === "git/blobs") {
     const { content } = JSON.parse(readFileSync(option("--input"), "utf8"));

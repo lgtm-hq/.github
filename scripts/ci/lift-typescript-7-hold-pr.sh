@@ -78,13 +78,32 @@ make_commit() {
 	gh api "repos/${REPOSITORY}/git/commits" --input "${work}/payload.json" --jq .sha
 }
 
-# Write <commit>'s renovate-config.json minus the hold to <out>; print
-# "removed", or "absent" when that commit has no hold rule.
+# Write <commit>'s renovate-config.json minus the hold to <out> and set
+# hold_state to "removed", or to "absent" when that commit has no hold rule.
+# Fails closed: a fetch error, a node error or any other answer returns 1, so
+# an error is never mistaken for "no hold rule". Call it as a plain command
+# (`edit_from ... || exit 1`), never inside $(...).
+hold_state=""
 edit_from() {
-	local commit="$1" out="$2"
-	gh api -H "Accept: application/vnd.github.raw+json" \
-		"repos/${REPOSITORY}/contents/${FILE}?ref=${commit}" >"${work}/current.json"
-	node "${SCRIPTS_DIR}/renovate/astro-check-ts7.cjs" remove "${work}/current.json" "$out"
+	local commit="$1" out="$2" result
+	hold_state=""
+	if ! gh api -H "Accept: application/vnd.github.raw+json" \
+		"repos/${REPOSITORY}/contents/${FILE}?ref=${commit}" >"${work}/current.json"; then
+		echo "::error::fetching ${FILE} at ${commit} failed" >&2
+		return 1
+	fi
+	if ! result="$(node "${SCRIPTS_DIR}/renovate/astro-check-ts7.cjs" remove \
+		"${work}/current.json" "$out")"; then
+		echo "::error::removing the hold from ${FILE} at ${commit} failed" >&2
+		return 1
+	fi
+	case "$result" in
+	removed | absent) hold_state="$result" ;;
+	*)
+		echo "::error::unexpected answer from astro-check-ts7.cjs remove: ${result}" >&2
+		return 1
+		;;
+	esac
 }
 
 same_repo_pr() {
@@ -114,7 +133,8 @@ if [[ -z "$head_sha" ]]; then
 		echo "::error::base branch ${BASE_BRANCH} does not exist" >&2
 		exit 1
 	fi
-	if [[ "$(edit_from "$base_sha" "${work}/edited.json")" != "removed" ]]; then
+	edit_from "$base_sha" "${work}/edited.json" || exit 1
+	if [[ "$hold_state" == "absent" ]]; then
 		echo "${BASE_BRANCH}@${base_sha} has no hold rule; nothing to do."
 		exit 0
 	fi
@@ -123,7 +143,8 @@ if [[ -z "$head_sha" ]]; then
 		-f ref="refs/heads/${BRANCH}" -f sha="$commit_sha" --silent
 	echo "Created ${BRANCH} at ${commit_sha} (parent ${BASE_BRANCH}@${base_sha})."
 else
-	if [[ "$(edit_from "$head_sha" "${work}/edited.json")" == "removed" ]]; then
+	edit_from "$head_sha" "${work}/edited.json" || exit 1
+	if [[ "$hold_state" == "removed" ]]; then
 		commit_sha="$(make_commit "$head_sha" "${work}/edited.json")"
 		gh api --method PATCH "repos/${REPOSITORY}/git/refs/heads/${BRANCH}" \
 			-f sha="$commit_sha" -F force=false --silent
