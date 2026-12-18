@@ -1,0 +1,84 @@
+---
+name: Renovate - Lift TypeScript 7 Hold
+
+# Daily check for #105: once the latest stable @astrojs/check accepts
+# TypeScript 7, open (or update) one PR that removes the TypeScript < 7 hold
+# for Astro sites from renovate-config.json (added in #103). Renovate cannot
+# make allowedVersions depend on another package's peerDependencies, so this
+# workflow reads the npm registry instead.
+#
+# Decision logic and the file edit: scripts/renovate/astro-check-ts7.cjs.
+# GitHub writes: scripts/ci/lift-typescript-7-hold-pr.sh, with a token from
+# the org release App (same App lgtm-ci uses for its bot version PRs). The App
+# token is minted only when the hold should be lifted, scoped to this repo.
+
+"on":
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: lift-typescript-7-hold
+  cancel-in-progress: false
+
+jobs:
+  lift:
+    name: "🔓 Lift TypeScript 7 hold"
+    if: github.repository == 'lgtm-hq/.github'
+    runs-on: ${{ vars.LGTM_CI_RUNNER || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    permissions:
+      # GITHUB_TOKEN only reads the checkout; every write uses the App token.
+      contents: read
+    steps:
+      - name: Harden runner
+        # yamllint disable-line rule:line-length
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          # lgtm-ci github-tooling preset (scripts/ci/lib/egress/presets.sh)
+          # plus the npm registry for the @astrojs/check and typescript
+          # metadata.
+          allowed-endpoints: >-
+            github.com:443 api.github.com:443 codeload.github.com:443
+            objects.githubusercontent.com:443 raw.githubusercontent.com:443
+            release-assets.githubusercontent.com:443 uploads.github.com:443
+            pipelines.actions.githubusercontent.com:443 registry.npmjs.org:443
+
+      - name: Checkout
+        # yamllint disable-line rule:line-length
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check @astrojs/check peer range
+        id: check
+        run: >-
+          node scripts/renovate/astro-check-ts7.cjs renovate-config.json
+          "${RUNNER_TEMP}/lift-typescript-7-hold"
+
+      - name: Mint release App token
+        id: app-token
+        if: steps.check.outputs.changed == 'true'
+        # yamllint disable-line rule:line-length
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open or update the PR
+        if: steps.check.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          CONFIG_PATH: ${{ steps.check.outputs.config-path }}
+          BODY_PATH: ${{ steps.check.outputs.body-path }}
+          BRANCH: automation/lift-typescript-7-hold
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+        run: scripts/ci/lift-typescript-7-hold-pr.sh

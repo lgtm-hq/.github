@@ -85,27 +85,33 @@ jq -e '
   )
 ' renovate-config.json
 
-# Exercise runner extraction with JavaScript regexes and fixture workflows.
-node --test tests/renovate-runner-images.test.cjs
+# Exercise runner extraction with JavaScript regexes and fixture workflows, and
+# the TypeScript 7 hold lift decision (#105).
+node --test tests/renovate-runner-images.test.cjs tests/astro-check-ts7.test.cjs
 # TypeScript 6 hold for Astro sites that run `astro check` (withastro/astro#17268).
 # Scoped by repo and package file so non-Astro packages keep getting TypeScript 7.
+# The rule may be absent: .github/workflows/lift-typescript-7-hold.yml opens a
+# PR that removes it once @astrojs/check accepts TypeScript 7 (#105). While it
+# exists there must be exactly one, scoped as below.
 jq -e '
   [.packageRules[]?
    | select(.matchPackageNames == ["typescript"])
-   | select(.allowedVersions == "<7")
-   | select((.matchRepositories // []) == [
-       "lgtm-hq/ai-skills",
-       "lgtm-hq/holy-grail",
-       "lgtm-hq/lgtm-ci",
-       "lgtm-hq/podex",
-       "lgtm-hq/py-lintro",
-       "lgtm-hq/Rustume"
-     ])
-   | select((.matchFileNames // []) == [
-       "package.json",
-       "apps/site/package.json",
-       "frontend/package.json"
-     ])
-   | select(.description | test("astro/issues/17268"))
-  ] | length == 1
+   | select(.allowedVersions == "<7")] as $holds
+  | ($holds | length) <= 1
+  and ($holds | all(
+    (.matchRepositories // []) == [
+      "lgtm-hq/ai-skills",
+      "lgtm-hq/holy-grail",
+      "lgtm-hq/lgtm-ci",
+      "lgtm-hq/podex",
+      "lgtm-hq/py-lintro",
+      "lgtm-hq/Rustume"
+    ]
+    and (.matchFileNames // []) == [
+      "package.json",
+      "apps/site/package.json",
+      "frontend/package.json"
+    ]
+    and (.description | test("astro/issues/17268"))
+  ))
 ' renovate-config.json
