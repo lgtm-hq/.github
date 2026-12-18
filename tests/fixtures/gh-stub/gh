@@ -1,0 +1,138 @@
+#!/usr/bin/env node
+// Minimal `gh` stand-in for tests/lift-typescript-7-hold-pr.test.cjs.
+// State lives in $GH_STUB_STATE (JSON); every call is appended to
+// $GH_STUB_LOG. Unknown calls exit 99 so tests notice them.
+"use strict";
+
+const { createHash, randomBytes } = require("node:crypto");
+const { readFileSync, writeFileSync, appendFileSync } = require("node:fs");
+const { spawnSync } = require("node:child_process");
+
+const statePath = process.env.GH_STUB_STATE;
+const state = JSON.parse(readFileSync(statePath, "utf8"));
+const args = process.argv.slice(2);
+appendFileSync(process.env.GH_STUB_LOG, `${JSON.stringify(args)}\n`);
+
+function option(name) {
+  const index = args.indexOf(name);
+  return index >= 0 ? args[index + 1] : undefined;
+}
+function fields(flag) {
+  const out = {};
+  args.forEach((arg, index) => {
+    if (arg === flag) {
+      const [key, ...rest] = args[index + 1].split("=");
+      out[key] = rest.join("=");
+    }
+  });
+  return out;
+}
+function save() {
+  writeFileSync(statePath, JSON.stringify(state, null, 2));
+}
+function emit(value) {
+  const jq = option("--jq");
+  const text = typeof value === "string" ? value : JSON.stringify(value);
+  if (jq === undefined) {
+    if (!args.includes("--silent")) {
+      process.stdout.write(text);
+    }
+    return;
+  }
+  const result = spawnSync("jq", ["-r", jq], { input: text, encoding: "utf8" });
+  process.stdout.write(result.stdout);
+  process.exitCode = result.status;
+}
+function notFound() {
+  // Real gh prints the error body on stdout even with --jq, and exits 1.
+  process.stdout.write('{"message":"Not Found","documentation_url":"https://docs.github.com","status":"404"}');
+  process.exit(1);
+}
+function sha() {
+  return randomBytes(20).toString("hex");
+}
+
+if (args[0] === "pr" && args[1] === "list") {
+  const head = option("--head");
+  const wanted = option("--state") === "open" ? ["OPEN"] : ["CLOSED", "MERGED"];
+  emit(state.prs.filter((pr) => pr.headRefName === head && wanted.includes(pr.state)));
+} else if (args[0] === "pr" && args[1] === "edit") {
+  state.edited = (state.edited ?? []).concat(Number(args[2]));
+  save();
+} else if (args[0] === "pr" && args[1] === "create") {
+  state.prs.push({ number: 900, state: "OPEN", mergedAt: null, isCrossRepository: false, headRefName: option("--head") });
+  state.created = (state.created ?? 0) + 1;
+  save();
+  process.stdout.write("https://github.com/lgtm-hq/.github/pull/900\n");
+} else if (args[0] === "api") {
+  // Like gh: a request body (--input, -f, -F) defaults the method to POST.
+  const hasBody = args.some((arg) => ["--input", "-f", "-F"].includes(arg));
+  const method = option("--method") ?? (hasBody ? "POST" : "GET");
+  const endpoint = args.find((arg, index) => index > 0 && arg.startsWith("repos/"));
+  const route = endpoint.replace(/^repos\/[^/]+\/[^/]+\//, "");
+  let match;
+  if (state.failRef && route.startsWith("git/ref/")) {
+    process.stdout.write('{"message":"Server Error","status":"500"}');
+    process.exit(1);
+  } else if (method === "GET" && (match = /^git\/ref\/heads\/(.+)$/.exec(route))) {
+    const target = state.refs[match[1]];
+    if (target === undefined) {
+      notFound();
+    }
+    emit({ ref: `refs/heads/${match[1]}`, object: { sha: target, type: "commit" } });
+  } else if (method === "GET" && (match = /^git\/commits\/(\w+)$/.exec(route))) {
+    if (state.failCommitGet) {
+      process.stdout.write('{"message":"Server Error","status":"500"}');
+      process.exit(1);
+    }
+    const commit = state.commits[match[1]];
+    emit({ sha: match[1], tree: { sha: commit.tree }, parents: commit.parents.map((parent) => ({ sha: parent })) });
+  } else if (method === "GET" && (match = /^contents\/renovate-config\.json\?ref=(\w+)$/.exec(route))) {
+    if (state.failContents) {
+      process.stdout.write('{"message":"Server Error","status":"500"}');
+      process.exit(1);
+    }
+    process.stdout.write(state.blobs[state.trees[state.commits[match[1]].tree]]);
+  } else if (route === "git/blobs") {
+    const { content } = JSON.parse(readFileSync(option("--input"), "utf8"));
+    const blob = createHash("sha1").update(`blob ${Buffer.byteLength(content)}\0`).update(content).digest("hex");
+    state.blobs[blob] = content;
+    save();
+    emit({ sha: blob });
+  } else if (route === "git/trees") {
+    const { tree } = JSON.parse(readFileSync(option("--input"), "utf8"));
+    const id = sha();
+    state.trees[id] = tree[0].sha;
+    save();
+    emit({ sha: id });
+  } else if (route === "git/commits") {
+    const { tree, parents } = JSON.parse(readFileSync(option("--input"), "utf8"));
+    const id = sha();
+    state.commits[id] = { tree, parents };
+    save();
+    emit({ sha: id });
+  } else if (method === "POST" && route === "git/refs") {
+    const { ref, sha: target } = fields("-f");
+    const name = ref.replace(/^refs\/heads\//, "");
+    if (state.refs[name] !== undefined) {
+      process.exit(1);
+    }
+    state.refs[name] = target;
+    save();
+  } else if (method === "PATCH" && (match = /^git\/refs\/heads\/(.+)$/.exec(route))) {
+    const { sha: target } = fields("-f");
+    const { force } = fields("-F");
+    const current = state.refs[match[1]];
+    if (force !== "true" && !state.commits[target].parents.includes(current)) {
+      process.stdout.write('{"message":"Update is not a fast forward","status":"422"}');
+      process.exit(1);
+    }
+    state.refs[match[1]] = target;
+    state.forced = force === "true";
+    save();
+  } else {
+    process.exit(99);
+  }
+} else {
+  process.exit(99);
+}
