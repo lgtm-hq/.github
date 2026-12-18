@@ -249,3 +249,30 @@ test("an unreadable preset on the branch fails the run", () => {
   assert.match(stderr, /removing the hold/);
   assert.deepEqual(writes(calls), []);
 });
+
+test("a failed parent tree lookup fails the run and opens no PR", () => {
+  const state = baseState();
+  state.failCommitGet = true;
+  const { status, state: after, calls } = run(state);
+  assert.notEqual(status, 0);
+  assert.equal(after.refs[BRANCH], undefined);
+  assert.equal(after.created, undefined);
+  assert.deepEqual(writes(calls), []);
+});
+
+test("a failed parent tree lookup on an existing branch fails the run", () => {
+  const state = baseState();
+  state.refs[BRANCH] = addCommit(state, WITH_HOLD, [state.refs.main]);
+  state.prs.push({
+    number: 7,
+    state: "OPEN",
+    mergedAt: null,
+    isCrossRepository: false,
+    headRefName: BRANCH,
+  });
+  state.failCommitGet = true;
+  const { status, state: after, calls } = run(state);
+  assert.notEqual(status, 0);
+  assert.equal(after.edited, undefined);
+  assert.deepEqual(writes(calls), []);
+});

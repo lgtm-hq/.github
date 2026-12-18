@@ -20,6 +20,9 @@
 # Only same-repository PRs count; a fork PR from a branch of the same name is
 # ignored.
 set -euo pipefail
+# Without this, a failing command inside $(...) (e.g. make_commit's tree
+# lookup) does not abort the substitution and an empty value flows on.
+shopt -s inherit_errexit
 
 : "${GH_TOKEN:?}" "${REPOSITORY:?}" "${BODY_PATH:?}" "${BRANCH:?}"
 BASE_BRANCH="${BASE_BRANCH:-main}"

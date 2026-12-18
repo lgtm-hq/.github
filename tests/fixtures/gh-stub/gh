@@ -81,6 +81,10 @@ if (args[0] === "pr" && args[1] === "list") {
     }
     emit({ ref: `refs/heads/${match[1]}`, object: { sha: target, type: "commit" } });
   } else if (method === "GET" && (match = /^git\/commits\/(\w+)$/.exec(route))) {
+    if (state.failCommitGet) {
+      process.stdout.write('{"message":"Server Error","status":"500"}');
+      process.exit(1);
+    }
     const commit = state.commits[match[1]];
     emit({ sha: match[1], tree: { sha: commit.tree }, parents: commit.parents.map((parent) => ({ sha: parent })) });
   } else if (method === "GET" && (match = /^contents\/renovate-config\.json\?ref=(\w+)$/.exec(route))) {

@@ -9,11 +9,12 @@
 //   1. dist-tags.latest of @astrojs/check (other dist-tags are ignored, and a
 //      pre-release `latest` never lifts the hold);
 //   2. that version's peerDependencies.typescript;
-//   3. the published stable typescript 7.x.y versions.
+//   3. dist-tags.latest of typescript, the version Renovate will propose.
 //
-// The hold is lifted when at least one stable 7.x.y satisfies the peer range
-// under npm semver rules. Anything unexpected fails closed: an absent peer range
-// keeps the hold, and an unparsable range throws.
+// The hold is lifted when typescript latest is stable, at least 7.0.0, and
+// satisfies the peer range under npm semver rules. Anything unexpected fails
+// closed: an absent or empty peer range keeps the hold, and an unparsable
+// range (including a bare operator) throws.
 //
 // No dependencies: runs on the runner's preinstalled Node.
 "use strict";
