@@ -115,7 +115,8 @@ function isWildcard(part) {
 
 /**
  * Parse a partial version such as `7`, `7.1`, `7.x`, `7.1.2-rc.1`.
- * Parts after the first wildcard are treated as wildcards too.
+ * A number after a wildcard (`7.x.3`, `x.7.0`) is not valid npm semver, and
+ * neither is a pre-release on a wildcard patch: both throw (fail closed).
  */
 function parsePartial(text, range) {
   if (text === "" || text === "*" || text === "x" || text === "X") {
@@ -128,11 +129,16 @@ function parsePartial(text, range) {
   const parts = [match[1], match[2], match[3]];
   const numbers = [];
   for (const part of parts) {
-    if (isWildcard(part) || numbers.includes(null)) {
+    if (isWildcard(part)) {
       numbers.push(null);
+    } else if (numbers.includes(null)) {
+      throw new Error(`unsupported version "${text}" in range "${range}"`);
     } else {
       numbers.push(Number(part));
     }
+  }
+  if (match[4] && numbers[2] === null) {
+    throw new Error(`unsupported version "${text}" in range "${range}"`);
   }
   return {
     major: numbers[0],
@@ -164,6 +170,10 @@ function floor(p) {
 function desugar(token, range) {
   const match = /^(\^|~>?|>=|<=|>|<|=)?(.*)$/.exec(token);
   const op = match[1] ?? "";
+  if (op !== "" && match[2] === "") {
+    // `>=` with no version would otherwise mean "any version".
+    throw new Error(`unsupported bare operator "${op}" in range "${range}"`);
+  }
   const p = parsePartial(match[2], range);
 
   if (p.major === null) {
@@ -340,33 +350,44 @@ function decide(checkPackument, typescriptPackument) {
     };
   }
   const peerRange = manifest.peerDependencies?.typescript;
-  if (typeof peerRange !== "string") {
+  if (typeof peerRange !== "string" || peerRange.trim() === "") {
     return {
       lift: false,
       checkVersion: latest,
       reason: `${CHECK_PACKAGE}@${latest} declares no typescript peer range; keeping the hold`,
     };
   }
-  const candidates = Object.keys(typescriptPackument?.versions ?? {})
-    .filter((text) => isStable(text) && parseVersion(text).major === 7)
-    .sort((a, b) => compareVersions(parseVersion(a), parseVersion(b)));
   // parseRange throws on an unparsable range: fail the run, do not guess.
   parseRange(peerRange);
-  const admitted = candidates.filter((text) => satisfies(text, peerRange));
-  if (admitted.length === 0) {
+  // Renovate proposes typescript's `latest`, so that is the version the peer
+  // range must accept; an older 7.x passing would not make the update safe.
+  const typescriptLatest = typescriptPackument?.["dist-tags"]?.latest;
+  const base = { checkVersion: latest, peerRange, typescriptLatest };
+  if (typeof typescriptLatest !== "string" || !isStable(typescriptLatest)) {
     return {
       lift: false,
-      checkVersion: latest,
-      peerRange,
-      reason: `${CHECK_PACKAGE}@${latest} peer range "${peerRange}" admits no stable TypeScript 7.x`,
+      ...base,
+      reason: `typescript dist-tags.latest is ${JSON.stringify(typescriptLatest)}, not a stable version`,
+    };
+  }
+  if (parseVersion(typescriptLatest).major < 7) {
+    return {
+      lift: false,
+      ...base,
+      reason: `typescript latest is ${typescriptLatest}; the hold only matters from 7.0.0`,
+    };
+  }
+  if (!satisfies(typescriptLatest, peerRange)) {
+    return {
+      lift: false,
+      ...base,
+      reason: `${CHECK_PACKAGE}@${latest} peer range "${peerRange}" does not admit typescript latest ${typescriptLatest}`,
     };
   }
   return {
     lift: true,
-    checkVersion: latest,
-    peerRange,
-    admitted,
-    reason: `${CHECK_PACKAGE}@${latest} peer range "${peerRange}" admits TypeScript ${admitted.at(-1)}`,
+    ...base,
+    reason: `${CHECK_PACKAGE}@${latest} peer range "${peerRange}" admits typescript latest ${typescriptLatest}`,
   };
 }
 
@@ -491,7 +512,6 @@ function removeHoldRule(text) {
 // ---------------------------------------------------------------------------
 
 function prBody(decision) {
-  const newest = decision.admitted.at(-1);
   return [
     "## Summary",
     "",
@@ -502,15 +522,16 @@ function prBody(decision) {
     "",
     `- \`${CHECK_PACKAGE}\` \`latest\` is **${decision.checkVersion}**.`,
     `- Its \`peerDependencies.typescript\` is \`${decision.peerRange}\`.`,
-    `- That range admits stable TypeScript 7 releases: ${decision.admitted.map((v) => `\`${v}\``).join(", ")} (newest: \`${newest}\`).`,
+    `- That range admits \`typescript\` \`latest\`, **${decision.typescriptLatest}**, the version Renovate will propose.`,
     "",
-    "Checked with npm semver range rules against the published stable `typescript` 7.x versions.",
+    "Checked with npm semver range rules.",
     "Pre-release dist-tags of both packages are ignored.",
     "",
     "## Before merging",
     "",
-    "- [ ] Confirm that the Astro version the held sites use also accepts TypeScript 7 in `astro check`",
-    `      (Astro itself refused TypeScript 7 when the hold was added; see ${ASTRO_ISSUE_URL}).`,
+    `- [ ] Confirm ${ASTRO_ISSUE_URL} is closed, and name the Astro release that carries the fix`,
+    "      (`astro check` itself refused TypeScript 7 when the hold was added). Astro release: _______",
+    "- [ ] Confirm the held sites use that Astro release or newer.",
     "- [ ] After merging, the held repos receive TypeScript 7 PRs from Renovate. Their duplicate local holds were removed in #103's follow-ups.",
     "",
     "## Related Issues",
@@ -550,11 +571,28 @@ function setOutput(name, value) {
 }
 
 /**
- * Usage: astro-check-ts7.cjs <renovate-config.json> <out-dir>
- * Outputs (GITHUB_OUTPUT): lift, changed, and when changed the paths
- * config-path and body-path inside <out-dir>.
+ * Usage:
+ *   astro-check-ts7.cjs <renovate-config.json> <out-dir>
+ *     Decide from the registry. Outputs (GITHUB_OUTPUT): lift, changed, and
+ *     when changed the paths config-path and body-path inside <out-dir>.
+ *   astro-check-ts7.cjs remove <in> <out>
+ *     Remove the hold from <in> into <out>; prints "removed" or "absent".
  */
 async function main(argv) {
+  if (argv[0] === "remove") {
+    const [, input, output] = argv;
+    if (!input || !output) {
+      throw new Error("usage: astro-check-ts7.cjs remove <in> <out>");
+    }
+    const edited = removeHoldRule(readFileSync(input, "utf8"));
+    if (edited === null) {
+      console.log("absent");
+      return;
+    }
+    writeFileSync(output, edited);
+    console.log("removed");
+    return;
+  }
   const [configPath, outDir] = argv;
   if (!configPath || !outDir) {
     throw new Error("usage: astro-check-ts7.cjs <renovate-config.json> <out-dir>");

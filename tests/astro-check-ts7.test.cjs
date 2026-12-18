@@ -85,6 +85,19 @@ test("parseRange throws on syntax it does not understand", () => {
     "7.0.0.0",
     "latest",
     ">=a.b.c",
+    // A number after a wildcard is not valid npm semver.
+    "7.x.3",
+    "x.7.0",
+    ">=x.7",
+    "^7.x.0",
+    "7.1.x-rc.1",
+    // A bare operator would otherwise mean "any version".
+    ">=",
+    "^6.0.0 || >=",
+    "^",
+    "~",
+    "<",
+    ">= <8",
   ]) {
     assert.throws(() => parseRange(range), /unsupported/, range);
   }
@@ -147,8 +160,15 @@ test("decide lifts the hold when latest admits a stable TypeScript 7", () => {
     typescript,
   );
   assert.equal(decision.lift, true);
-  assert.deepEqual(decision.admitted, ["7.0.4", "7.1.2"]);
+  assert.equal(decision.typescriptLatest, "7.1.2");
   assert.equal(decision.checkVersion, "0.10.0");
+});
+
+test("decide keeps the hold when only an older TypeScript 7 is admitted", () => {
+  // Renovate proposes typescript latest (7.1.2), which ~7.0.0 rejects.
+  const decision = decide(checkPackument("0.10.0", { "0.10.0": "^5 || ^6 || ~7.0.0" }), typescript);
+  assert.equal(decision.lift, false);
+  assert.match(decision.reason, /does not admit typescript latest 7\.1\.2/);
 });
 
 test("decide ignores pre-release dist-tags of @astrojs/check", () => {
@@ -167,16 +187,25 @@ test("decide never lifts on a pre-release latest", () => {
   assert.match(decision.reason, /not a stable version/);
 });
 
-test("decide does not count pre-release TypeScript 7 versions", () => {
-  const onlyPre = { versions: { "6.0.3": {}, "7.0.0-beta": {}, "7.1.1-rc": {} } };
-  const decision = decide(checkPackument("0.10.0", { "0.10.0": ">=7.0.0-0" }), onlyPre);
+test("decide ignores pre-release TypeScript dist-tags", () => {
+  const preLatest = { "dist-tags": { latest: "7.1.1-rc", stable: "6.0.3" } };
+  const decision = decide(checkPackument("0.10.0", { "0.10.0": ">=7.0.0-0" }), preLatest);
+  assert.equal(decision.lift, false);
+  assert.match(decision.reason, /not a stable version/);
+});
+
+test("decide keeps the hold while typescript latest is still 6", () => {
+  const six = { "dist-tags": { latest: "6.0.3", next: "7.0.0-beta" } };
+  const decision = decide(checkPackument("0.10.0", { "0.10.0": ">=6" }), six);
   assert.equal(decision.lift, false);
 });
 
-test("decide does not count TypeScript 8 as 7", () => {
-  const eight = { versions: { "6.0.3": {}, "8.0.0": {} } };
-  const decision = decide(checkPackument("0.10.0", { "0.10.0": ">=6" }), eight);
-  assert.equal(decision.lift, false);
+test("decide treats an empty peer range as absent", () => {
+  for (const peer of ["", "   "]) {
+    const decision = decide(checkPackument("0.10.0", { "0.10.0": peer }), typescript);
+    assert.equal(decision.lift, false, JSON.stringify(peer));
+    assert.match(decision.reason, /no typescript peer range/);
+  }
 });
 
 test("decide keeps the hold when the peer range is missing", () => {
@@ -265,10 +294,10 @@ test("prBody links the issue and #103 and names the versions", () => {
     lift: true,
     checkVersion: "0.10.0",
     peerRange: "^6.0.0 || ^7.0.0",
-    admitted: ["7.0.4", "7.1.2"],
+    typescriptLatest: "7.1.2",
   });
   assert.match(body, /issues\/105/);
   assert.match(body, /pull\/103/);
   assert.match(body, /0\.10\.0/);
-  assert.match(body, /`7\.1\.2`/);
+  assert.match(body, /\*\*7\.1\.2\*\*/);
 });
