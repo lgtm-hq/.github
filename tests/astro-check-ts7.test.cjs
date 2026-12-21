@@ -300,4 +300,6 @@ test("prBody links the issue and #103 and names the versions", () => {
   assert.match(body, /pull\/103/);
   assert.match(body, /0\.10\.0/);
   assert.match(body, /\*\*7\.1\.2\*\*/);
+  // The PR is opened with GITHUB_TOKEN, so no check starts by itself (#109).
+  assert.match(body, /- \[ \] Close and reopen this PR to start its checks/);
 });

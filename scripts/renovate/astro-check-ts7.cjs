@@ -530,6 +530,8 @@ function prBody(decision) {
     "",
     "## Before merging",
     "",
+    "- [ ] Close and reopen this PR to start its checks. It was opened with the workflow's",
+    "      `GITHUB_TOKEN`, and GitHub starts no workflow for an event caused by that token.",
     `- [ ] Confirm ${ASTRO_ISSUE_URL} is closed, and name the Astro release that carries the fix`,
     "      (`astro check` itself refused TypeScript 7 when the hold was added). Astro release: _______",
     "- [ ] Confirm the held sites use that Astro release or newer.",

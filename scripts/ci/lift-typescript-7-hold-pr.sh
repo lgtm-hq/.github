@@ -2,14 +2,17 @@
 # Open or update the one PR that lifts the TypeScript < 7 hold (#105).
 #
 # Inputs (environment):
-#   GH_TOKEN      installation token with contents: write, pull-requests: write
+#   GH_TOKEN      the workflow's GITHUB_TOKEN with contents: write and
+#                 pull-requests: write; never the org release App (#109)
 #   REPOSITORY    owner/name
 #   BODY_PATH     PR body from astro-check-ts7.cjs
 #   BRANCH        fixed head branch (one PR, ever)
 #   BASE_BRANCH   base branch, default main
 #
 # Commits are made through the Git Database API without an author, so GitHub
-# signs them as the App. Every edit is built from renovate-config.json as it is
+# signs them as github-actions[bot]. GitHub starts no workflow for an event
+# caused by GITHUB_TOKEN, so the PR opens without checks; its body tells the
+# maintainer to close and reopen it. Every edit is built from renovate-config.json as it is
 # on GitHub at that moment, never from the workflow checkout, so preset changes
 # that land on the base after the checkout are not reverted.
 #   - No branch yet: one commit on the current base tip that removes the hold.

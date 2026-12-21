@@ -85,9 +85,10 @@ jq -e '
   )
 ' renovate-config.json
 
-# Exercise runner extraction with JavaScript regexes and fixture workflows, and
-# the TypeScript 7 hold lift decision (#105).
+# Exercise runner extraction with JavaScript regexes and fixture workflows,
+# the TypeScript 7 hold lift decision (#105) and its workflow contract (#109).
 node --test tests/renovate-runner-images.test.cjs tests/astro-check-ts7.test.cjs \
-	tests/lift-typescript-7-hold-pr.test.cjs tests/typescript-hold-validator.test.cjs
+	tests/lift-typescript-7-hold-pr.test.cjs tests/typescript-hold-validator.test.cjs \
+	tests/lift-typescript-7-hold-workflow.test.cjs
 # TypeScript 6 hold for Astro sites (#103); may be absent once lifted (#105).
 jq -e -f scripts/ci/typescript-hold.jq renovate-config.json
