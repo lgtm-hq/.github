@@ -150,6 +150,45 @@ fail that check.
 [renovate-digest]:
   https://docs.renovatebot.com/modules/manager/github-actions/#digest-pinning-and-updating
 
+### Auto-merge policy
+
+The org preset lets Renovate auto-merge **patch-level updates only**: update
+types `patch`, `digest`, `pin` and `pinDigest`. A `minor` or `major` update is
+never auto-merged and always waits for review. The rule is the same for every
+dependency in every repository that extends the preset.
+
+| Update type                           | Auto-merged |
+| ------------------------------------- | ----------- |
+| `patch`, `digest`, `pin`, `pinDigest` | Yes         |
+| `minor`, `major`                      | No          |
+| Security (`vulnerabilityAlerts`)      | No          |
+
+lintro (`lintro`, `ghcr.io/lgtm-hq/py-lintro`) and lgtm-ci (`lgtm-hq/lgtm-ci`
+workflow and tooling pins) follow the same rule and have no exception in either
+direction. Both are on `0.x` versions, where Renovate still reads the second
+number as the minor: `v0.125.0` to `v0.125.1` is a patch and auto-merges,
+`v0.125.0` to `v0.126.0` is a minor and waits.
+
+A grouped pull request auto-merges only when every update in it is patch-level.
+Auto-merge still needs green required checks.
+
+Lock file maintenance is a separate Renovate update type and is auto-merged
+(`lockFileMaintenance.automerge`). It refreshes lock files inside the ranges the
+manifests already allow, which can move a locked version up a minor release when
+the range permits it.
+
+A repository may turn auto-merge **off** for more dependencies in its own
+`renovate.json`. It must not turn it on for `minor` or `major` updates.
+
+`scripts/ci/automerge-policy.jq` enforces the policy on the preset in CI:
+`automerge: true` is accepted only in a `packageRules` entry whose
+`matchUpdateTypes` lists nothing but those four patch-level types. Because a
+Renovate preset such as `:automergeAll` can turn auto-merge on without that key,
+the preset's top-level `extends` must stay exactly `["config:best-practices"]`
+and `extends` is not allowed anywhere else in the file. The lgtm-ci rules must
+keep their exact managers, package pattern, group name and slug, so workflow
+pins and tooling pins stay in one pull request.
+
 ### OSV vulnerability alerting
 
 The org Renovate preset enables `osvVulnerabilityAlerts` so Renovate opens PRs

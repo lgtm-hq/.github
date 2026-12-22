@@ -29,17 +29,9 @@ jq -e '
   and ($runners.value | has("automerge") | not)
   and ($majors.value.groupSlug == "all-major")
 ' renovate-config.json
-jq -e '
-  [.packageRules[]?
-   | select(.groupName == "lgtm-ci")
-   | select(.automerge == false)
-   | select((.matchManagers // []) | index("github-actions") != null)
-   | select((.matchManagers // []) | index("custom.regex") != null)
-   | select(
-       any((.matchPackageNames // [])[]; test("lgtm-hq"))
-     )
-  ] | length >= 1
-' renovate-config.json
+# Auto-merge policy: patch, digest, pin and pinDigest only, never minor or
+# major. Covers every rule, plus the explicit lgtm-ci and lintro rules.
+jq -e -r -f scripts/ci/automerge-policy.jq renovate-config.json
 jq -e '
   (.customManagers // [])
   | map(select(.depNameTemplate == "lgtm-hq/lgtm-ci"))
@@ -86,9 +78,10 @@ jq -e '
 ' renovate-config.json
 
 # Exercise runner extraction with JavaScript regexes and fixture workflows,
-# the TypeScript 7 hold lift decision (#105) and its workflow contract (#109).
+# the TypeScript 7 hold lift decision (#105), its workflow contract (#109)
+# and the auto-merge policy check.
 node --test tests/renovate-runner-images.test.cjs tests/astro-check-ts7.test.cjs \
 	tests/lift-typescript-7-hold-pr.test.cjs tests/typescript-hold-validator.test.cjs \
-	tests/lift-typescript-7-hold-workflow.test.cjs
+	tests/lift-typescript-7-hold-workflow.test.cjs tests/automerge-policy-validator.test.cjs
 # TypeScript 6 hold for Astro sites (#103); may be absent once lifted (#105).
 jq -e -f scripts/ci/typescript-hold.jq renovate-config.json
