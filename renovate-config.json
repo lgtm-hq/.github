@@ -218,6 +218,7 @@
       "groupSlug": "pagefind"
     },
     {
+      "description": "Org policy: minor and major updates are never automerged. Only patch, digest, pin and pinDigest updates may be (scripts/ci/automerge-policy.jq enforces this).",
       "matchUpdateTypes": ["minor", "major"],
       "automerge": false
     },
@@ -266,9 +267,9 @@
       "matchPackageNames": ["ghcr.io/lgtm-hq/py-lintro", "lintro"]
     },
     {
-      "description": "Automerge lintro group except majors (breaking releases need review)",
+      "description": "Automerge lintro patch-level updates only (patch, digest, pin, pinDigest). Minor and major lintro releases wait for review, like every other dependency.",
       "matchPackageNames": ["ghcr.io/lgtm-hq/py-lintro", "lintro"],
-      "matchUpdateTypes": ["patch", "minor", "digest", "pin", "pinDigest"],
+      "matchUpdateTypes": ["patch", "digest", "pin", "pinDigest"],
       "automerge": true,
       "automergeType": "pr"
     },
@@ -277,7 +278,21 @@
       "matchManagers": ["github-actions", "custom.regex"],
       "matchPackageNames": ["/^lgtm-hq\\/lgtm-ci/"],
       "groupName": "lgtm-ci",
-      "groupSlug": "lgtm-ci",
+      "groupSlug": "lgtm-ci"
+    },
+    {
+      "description": "Automerge lgtm-ci patch-level updates only (patch, digest, pin, pinDigest)",
+      "matchManagers": ["github-actions", "custom.regex"],
+      "matchPackageNames": ["/^lgtm-hq\\/lgtm-ci/"],
+      "matchUpdateTypes": ["patch", "digest", "pin", "pinDigest"],
+      "automerge": true,
+      "automergeType": "pr"
+    },
+    {
+      "description": "Never automerge lgtm-ci minor or major updates: a new lgtm-ci minor can change reusable workflow behaviour for every caller, so it waits for review",
+      "matchManagers": ["github-actions", "custom.regex"],
+      "matchPackageNames": ["/^lgtm-hq\\/lgtm-ci/"],
+      "matchUpdateTypes": ["minor", "major"],
       "automerge": false
     },
     {
