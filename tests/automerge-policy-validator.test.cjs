@@ -85,7 +85,7 @@ test("auto-merge on the lgtm-ci group rule, for every update type, is rejected",
     (rule) => [{ ...rule, automerge: true }],
   );
   assertRejected(config, /packageRules\[\d+\] auto-merges update types other than.*null/);
-  assertRejected(config, /lgtm-ci: expected one group rule/);
+  assertRejected(config, /lgtm-ci: expected exactly one group rule/);
 });
 
 test("dropping an lgtm-ci or lintro rule is rejected", () => {
@@ -184,12 +184,21 @@ test("a narrower auto-merge rule and lock file maintenance are allowed", () => {
 const MODELLED = new Set(["matchManagers", "matchPackageNames", "matchUpdateTypes"]);
 const automergeRules = preset.packageRules.filter((rule) => "automerge" in rule);
 
+// Package name patterns as the preset uses them: /regex/, an exact name, or a
+// glob where a trailing `/**` (or a bare `**`) crosses slashes and any other
+// run of `*` stays inside one path segment.
 function matchesName(pattern, name) {
   if (pattern.startsWith("/")) {
     return new RegExp(pattern.slice(1, pattern.lastIndexOf("/"))).test(name);
   }
-  assert.ok(!/[*?!]/.test(pattern), `glob ${pattern} is not modelled by this test`);
-  return pattern === name;
+  assert.ok(!/[?![\]{}]/.test(pattern), `glob ${pattern} is not modelled by this test`);
+  if (pattern === "**") return true;
+  const deep = pattern.endsWith("/**");
+  const body = (deep ? pattern.slice(0, -2) : pattern)
+    .split(/\*+/)
+    .map((part) => part.replace(/[.+^$()|\\]/g, "\\$&"))
+    .join("[^/]*");
+  return new RegExp(`^${body}${deep ? ".*" : ""}$`).test(name);
 }
 
 function resolveAutomerge({ manager, name, updateType }) {
@@ -243,4 +252,189 @@ test("only patch-level updates resolve to auto-merge, for every dependency", () 
       );
     }
   }
+});
+
+// A preset can enable auto-merge without an `automerge` key in this file.
+test("extends in a packageRules entry is rejected", () => {
+  const config = clone();
+  // Passed the first version of the check while Renovate resolved lintro
+  // minor and major updates to automerge: true.
+  config.packageRules.push({
+    matchPackageNames: ["lintro"],
+    matchUpdateTypes: ["minor", "major"],
+    extends: [":automergeAll"],
+  });
+  assertRejected(
+    config,
+    new RegExp(
+      `extends is not allowed outside the top level, found at packageRules\\.${
+        config.packageRules.length - 1
+      }\\.extends$`,
+    ),
+  );
+});
+
+test("extends is rejected in every nested block, whatever it names", () => {
+  const pattern = /extends is not allowed outside the top level, found at /;
+  const edits = [
+    (config) => (config.packageRules[0].extends = [":automergeMinor"]),
+    (config) => (config.packageRules[0].extends = ["config:best-practices"]),
+    (config) => (config.packageRules[0].extends = []),
+    (config) => (config.lockFileMaintenance.extends = [":automergeAll"]),
+    (config) => (config.vulnerabilityAlerts.extends = [":automergeAll"]),
+    (config) => (config.minor = { extends: [":automergeMinor"] }),
+    (config) => (config["github-actions"] = { extends: [":automergeAll"] }),
+    (config) => (config.npm = { major: { extends: [":automergeMajor"] } }),
+  ];
+  for (const edit of edits) {
+    const config = clone();
+    edit(config);
+    assertRejected(config, pattern);
+  }
+});
+
+test("the top-level extends must be exactly the reviewed preset", () => {
+  const pattern = /top-level extends must be exactly \["config:best-practices"\]/;
+  const values = [
+    ["config:best-practices", ":automergeAll"],
+    [":automergeMinor", "config:best-practices"],
+    ["config:best-practices", "local>lgtm-hq/.github:other"],
+    ["config:recommended"],
+    [],
+    undefined,
+    "config:best-practices",
+  ];
+  for (const value of values) {
+    const config = clone();
+    config.extends = value;
+    assertRejected(config, pattern);
+  }
+});
+
+const isLgtmCiGroup = (rule) => rule.groupName === "lgtm-ci";
+
+test("the lgtm-ci group rule must keep its exact matchers, name and slug", () => {
+  const pattern = /lgtm-ci: expected exactly one group rule/;
+  const edits = [
+    // Passed the first version of the check: a pattern that no longer
+    // matches lgtm-hq/lgtm-ci at all.
+    (rule) => [{ ...rule, matchPackageNames: ["lgtm-hq/lgtm-ci-tools"] }],
+    (rule) => [{ ...rule, matchPackageNames: ["/^lgtm-hq\\/lgtm-ci-tools/"] }],
+    (rule) => [{ ...rule, matchPackageNames: [...rule.matchPackageNames, "lgtm-hq/other"] }],
+    (rule) => [{ ...rule, matchManagers: ["github-actions"] }],
+    (rule) => [{ ...rule, matchManagers: ["custom.regex"] }],
+    (rule) => [{ ...rule, matchManagers: [...rule.matchManagers, "npm"] }],
+    (rule) => [{ ...rule, matchUpdateTypes: ["major"] }],
+    (rule) => [{ ...rule, matchFileNames: [".github/workflows/ci.yml"] }],
+    (rule) => [{ ...rule, groupSlug: "lgtm-ci-pins" }],
+    (rule) => [{ ...rule, groupSlug: undefined }],
+    (rule) => [{ ...rule, groupName: "lgtm-ci pins" }],
+    // A second rule that splits one manager into another branch.
+    (rule) => [rule, { ...rule, matchManagers: ["custom.regex"], groupSlug: "lgtm-ci-tooling" }],
+    (rule) => [rule, { ...rule, matchManagers: ["github-actions"] }],
+  ];
+  for (const edit of edits) {
+    assertRejected(withRule(isLgtmCiGroup, edit), pattern);
+  }
+});
+
+test("narrowed lgtm-ci and lintro auto-merge rules are rejected", () => {
+  const narrowings = [
+    (rule) => [{ ...rule, matchManagers: ["github-actions"] }],
+    (rule) => [{ ...rule, matchPackageNames: ["lgtm-hq/lgtm-ci-tools"] }],
+    (rule) => [{ ...rule, matchFileNames: [".github/workflows/ci.yml"] }],
+  ];
+  for (const narrow of narrowings) {
+    assertRejected(
+      withRule((rule) => isLgtmCi(rule) && rule.automerge === true, narrow),
+      /lgtm-ci: no rule auto-merges patch/,
+    );
+    assertRejected(
+      withRule((rule) => isLgtmCi(rule) && rule.automerge === false, narrow),
+      /lgtm-ci: no rule sets automerge false for minor and major/,
+    );
+  }
+  assertRejected(
+    withRule(
+      (rule) => isLintro(rule) && rule.automerge === true,
+      (rule) => [{ ...rule, matchManagers: ["npm"] }],
+    ),
+    /lintro: no rule auto-merges patch/,
+  );
+});
+
+// Resolve the group for one update: each matching packageRules entry is
+// applied in order, so the last one that sets groupName or groupSlug wins.
+// Renovate builds the branch name from the slug, so two pins share a pull
+// request only when both resolve to the same group and slug.
+const GROUP_MODELLED = new Set([...MODELLED, "matchDatasources"]);
+const setsGroup = (rule) => "groupName" in rule || "groupSlug" in rule;
+
+function resolveGroup(rules, { manager, datasource, name, updateType }) {
+  const group = {};
+  for (const rule of rules.filter(setsGroup)) {
+    if (rule.matchManagers && !rule.matchManagers.includes(manager)) continue;
+    if (rule.matchDatasources && !rule.matchDatasources.includes(datasource)) continue;
+    if (rule.matchUpdateTypes && !rule.matchUpdateTypes.includes(updateType)) continue;
+    if (rule.matchPackageNames && !rule.matchPackageNames.some((p) => matchesName(p, name))) {
+      continue;
+    }
+    if ("groupName" in rule) group.groupName = rule.groupName;
+    if ("groupSlug" in rule) group.groupSlug = rule.groupSlug;
+  }
+  return group;
+}
+
+// The two ways an lgtm-ci pin reaches Renovate: `uses:` lines through the
+// github-actions manager, tooling-ref and checkout ref pins through the
+// custom regex managers.
+const LGTM_CI_PINS = [
+  { manager: "github-actions", datasource: "github-tags", name: "lgtm-hq/lgtm-ci" },
+  { manager: "custom.regex", datasource: "github-releases", name: "lgtm-hq/lgtm-ci" },
+];
+
+test("rules that set a group use only the matchers this test resolves", () => {
+  for (const rule of preset.packageRules.filter(setsGroup)) {
+    for (const key of Object.keys(rule).filter((name) => name.startsWith("match"))) {
+      assert.ok(GROUP_MODELLED.has(key), `${key} on a group rule is not modelled by this test`);
+    }
+  }
+});
+
+test("lgtm-ci workflow and tooling pins resolve to the same group, slug and decision", () => {
+  for (const updateType of [...SAFE_TYPES, ...REVIEWED_TYPES]) {
+    const [workflow, tooling] = LGTM_CI_PINS.map((pin) => ({
+      ...resolveGroup(preset.packageRules, { ...pin, updateType }),
+      automerge: resolveAutomerge({ ...pin, updateType }),
+    }));
+    const expected = {
+      groupName: "lgtm-ci",
+      groupSlug: "lgtm-ci",
+      automerge: SAFE_TYPES.includes(updateType),
+    };
+    assert.deepEqual(workflow, expected, `github-actions ${updateType}`);
+    assert.deepEqual(tooling, expected, `custom.regex ${updateType}`);
+  }
+});
+
+test("the group resolver sees a split when the lgtm-ci group rule is loosened", () => {
+  const loosened = withRule(isLgtmCiGroup, (rule) => [
+    { ...rule, matchPackageNames: ["lgtm-hq/lgtm-ci-tools"] },
+  ]);
+  const [workflow, tooling] = LGTM_CI_PINS.map((pin) =>
+    resolveGroup(loosened.packageRules, { ...pin, updateType: "patch" }),
+  );
+  assert.deepEqual(workflow, { groupName: "github-actions" });
+  assert.deepEqual(tooling, {});
+});
+
+test("the name matcher follows the preset's glob and regex forms", () => {
+  assert.equal(matchesName("**", "lgtm-hq/lgtm-ci"), true);
+  assert.equal(matchesName("@vitest/**", "@vitest/coverage-v8"), true);
+  assert.equal(matchesName("@vitest/**", "vitest"), false);
+  assert.equal(matchesName("pytest-**", "pytest-cov"), true);
+  assert.equal(matchesName("pytest-**", "pytest"), false);
+  assert.equal(matchesName("lintro", "lintro-tools"), false);
+  assert.equal(matchesName("/^lgtm-hq\\/lgtm-ci/", "lgtm-hq/lgtm-ci"), true);
+  assert.equal(matchesName("/^lgtm-hq\\/lgtm-ci/", "other/lgtm-hq/lgtm-ci"), false);
 });

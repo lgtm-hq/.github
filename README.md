@@ -182,7 +182,12 @@ A repository may turn auto-merge **off** for more dependencies in its own
 
 `scripts/ci/automerge-policy.jq` enforces the policy on the preset in CI:
 `automerge: true` is accepted only in a `packageRules` entry whose
-`matchUpdateTypes` lists nothing but those four patch-level types.
+`matchUpdateTypes` lists nothing but those four patch-level types. Because a
+Renovate preset such as `:automergeAll` can turn auto-merge on without that key,
+the preset's top-level `extends` must stay exactly `["config:best-practices"]`
+and `extends` is not allowed anywhere else in the file. The lgtm-ci rules must
+keep their exact managers, package pattern, group name and slug, so workflow
+pins and tooling pins stay in one pull request.
 
 ### OSV vulnerability alerting
 
