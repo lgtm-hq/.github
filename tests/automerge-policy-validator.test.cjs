@@ -363,26 +363,69 @@ test("narrowed lgtm-ci and lintro auto-merge rules are rejected", () => {
   );
 });
 
-// Resolve the group for one update: each matching packageRules entry is
-// applied in order, so the last one that sets groupName or groupSlug wins.
-// Renovate builds the branch name from the slug, so two pins share a pull
-// request only when both resolve to the same group and slug.
-const GROUP_MODELLED = new Set([...MODELLED, "matchDatasources"]);
-const setsGroup = (rule) => "groupName" in rule || "groupSlug" in rule;
+// Resolve what decides an update's branch. Each matching packageRules entry is
+// applied in order, so the last one that sets an option wins; an option no
+// rule sets keeps the preset's top-level value, else Renovate's default.
+// Renovate then builds a grouped branch name from the slug, prefixed for a
+// separated major, minor or patch update (workers/repository/updates/
+// branch-name.ts). Two pins share a pull request only when every one of these
+// options, and so the branch, resolves the same for both.
+const BRANCH_MODELLED = new Set([...MODELLED, "matchDatasources"]);
+const BRANCH_DEFAULTS = {
+  groupName: undefined,
+  groupSlug: undefined,
+  separateMajorMinor: true,
+  separateMultipleMajor: false,
+  separateMultipleMinor: false,
+  separateMinorPatch: false,
+};
+const BRANCH_OPTIONS = Object.keys(BRANCH_DEFAULTS);
+// Options that also shape the branch but that the preset does not use. The
+// resolver does not model them, so a test below fails if one appears.
+const BRANCH_UNMODELLED = [
+  "branchPrefix",
+  "additionalBranchPrefix",
+  "branchTopic",
+  "branchName",
+  "branchNameStrict",
+  "hashedBranchLength",
+  "group",
+];
+const setsBranchOption = (rule) => BRANCH_OPTIONS.some((option) => option in rule);
+// Any version works: both pins move to the same lgtm-ci release.
+const NEW_MAJOR = 0;
+const NEW_MINOR = 126;
 
-function resolveGroup(rules, { manager, datasource, name, updateType }) {
-  const group = {};
-  for (const rule of rules.filter(setsGroup)) {
+function resolveBranch(config, { manager, datasource, name, updateType }) {
+  const options = { ...BRANCH_DEFAULTS };
+  for (const option of BRANCH_OPTIONS) {
+    if (option in config) options[option] = config[option];
+  }
+  for (const rule of config.packageRules.filter(setsBranchOption)) {
     if (rule.matchManagers && !rule.matchManagers.includes(manager)) continue;
     if (rule.matchDatasources && !rule.matchDatasources.includes(datasource)) continue;
     if (rule.matchUpdateTypes && !rule.matchUpdateTypes.includes(updateType)) continue;
     if (rule.matchPackageNames && !rule.matchPackageNames.some((p) => matchesName(p, name))) {
       continue;
     }
-    if ("groupName" in rule) group.groupName = rule.groupName;
-    if ("groupSlug" in rule) group.groupSlug = rule.groupSlug;
+    for (const option of BRANCH_OPTIONS) {
+      if (option in rule) options[option] = rule[option];
+    }
   }
-  return group;
+  if (options.groupName === undefined) {
+    return { ...options, branch: undefined };
+  }
+  let slug = (options.groupSlug ?? options.groupName).toLowerCase().replace(/\s+/g, "-");
+  if (updateType === "major" && options.separateMajorMinor) {
+    slug = options.separateMultipleMajor ? `major-${NEW_MAJOR}-${slug}` : `major-${slug}`;
+  }
+  if (updateType === "minor" && options.separateMultipleMinor) {
+    slug = `minor-${NEW_MAJOR}.${NEW_MINOR}-${slug}`;
+  }
+  if (updateType === "patch" && options.separateMinorPatch) {
+    slug = `patch-${slug}`;
+  }
+  return { ...options, branch: `renovate/${slug}` };
 }
 
 // The two ways an lgtm-ci pin reaches Renovate: `uses:` lines through the
@@ -392,24 +435,59 @@ const LGTM_CI_PINS = [
   { manager: "github-actions", datasource: "github-tags", name: "lgtm-hq/lgtm-ci" },
   { manager: "custom.regex", datasource: "github-releases", name: "lgtm-hq/lgtm-ci" },
 ];
+const ALL_TYPES = [...SAFE_TYPES, ...REVIEWED_TYPES];
 
-test("rules that set a group use only the matchers this test resolves", () => {
-  for (const rule of preset.packageRules.filter(setsGroup)) {
+// One line per update type and option on which the two lgtm-ci pins differ.
+// Empty means workflow and tooling pins always land in the same pull request.
+function lgtmCiSplits(config) {
+  const splits = [];
+  for (const updateType of ALL_TYPES) {
+    const [workflow, tooling] = LGTM_CI_PINS.map((pin) =>
+      resolveBranch(config, { ...pin, updateType }),
+    );
+    for (const key of [...BRANCH_OPTIONS, "branch"]) {
+      if (workflow[key] !== tooling[key]) {
+        splits.push(
+          `${updateType}: ${key} is ${workflow[key]} for github-actions, ` +
+            `${tooling[key]} for custom.regex`,
+        );
+      }
+    }
+  }
+  return splits;
+}
+
+test("rules that set a branch option use only the matchers this test resolves", () => {
+  for (const rule of preset.packageRules.filter(setsBranchOption)) {
     for (const key of Object.keys(rule).filter((name) => name.startsWith("match"))) {
-      assert.ok(GROUP_MODELLED.has(key), `${key} on a group rule is not modelled by this test`);
+      assert.ok(BRANCH_MODELLED.has(key), `${key} on a branch rule is not modelled by this test`);
     }
   }
 });
 
-test("lgtm-ci workflow and tooling pins resolve to the same group, slug and decision", () => {
-  for (const updateType of [...SAFE_TYPES, ...REVIEWED_TYPES]) {
+test("the preset sets no branch option this test does not resolve", () => {
+  for (const block of [preset, ...preset.packageRules]) {
+    for (const option of BRANCH_UNMODELLED) {
+      assert.ok(!(option in block), `${option} is not modelled by this test`);
+    }
+  }
+});
+
+test("lgtm-ci workflow and tooling pins resolve to the same branch and decision", () => {
+  assert.deepEqual(lgtmCiSplits(preset), []);
+  for (const updateType of ALL_TYPES) {
     const [workflow, tooling] = LGTM_CI_PINS.map((pin) => ({
-      ...resolveGroup(preset.packageRules, { ...pin, updateType }),
+      ...resolveBranch(preset, { ...pin, updateType }),
       automerge: resolveAutomerge({ ...pin, updateType }),
     }));
     const expected = {
       groupName: "lgtm-ci",
       groupSlug: "lgtm-ci",
+      separateMajorMinor: true,
+      separateMultipleMajor: false,
+      separateMultipleMinor: false,
+      separateMinorPatch: false,
+      branch: updateType === "major" ? "renovate/major-lgtm-ci" : "renovate/lgtm-ci",
       automerge: SAFE_TYPES.includes(updateType),
     };
     assert.deepEqual(workflow, expected, `github-actions ${updateType}`);
@@ -417,15 +495,131 @@ test("lgtm-ci workflow and tooling pins resolve to the same group, slug and deci
   }
 });
 
-test("the group resolver sees a split when the lgtm-ci group rule is loosened", () => {
+// Found in review: this edit passed every check while Renovate put the
+// workflow pins on renovate/patch-lgtm-ci and the tooling pins on
+// renovate/lgtm-ci, because the first rule matches github-actions only.
+test("separateMinorPatch on the github-actions group rule splits lgtm-ci pins", () => {
+  const config = clone();
+  const rule = config.packageRules[0];
+  assert.deepEqual(rule.matchManagers, ["github-actions"]);
+  assert.equal(rule.groupName, "github-actions");
+  assert.equal(rule.separateMinorPatch, false);
+  rule.separateMinorPatch = true;
+
+  const [workflow, tooling] = LGTM_CI_PINS.map((pin) =>
+    resolveBranch(config, { ...pin, updateType: "patch" }),
+  );
+  assert.equal(workflow.separateMinorPatch, true);
+  assert.equal(tooling.separateMinorPatch, false);
+  assert.equal(workflow.branch, "renovate/patch-lgtm-ci");
+  assert.equal(tooling.branch, "renovate/lgtm-ci");
+
+  const splits = lgtmCiSplits(config);
+  assert.ok(
+    splits.includes(
+      "patch: branch is renovate/patch-lgtm-ci for github-actions, " +
+        "renovate/lgtm-ci for custom.regex",
+    ),
+    JSON.stringify(splits),
+  );
+  // The option also changes which updates Renovate proposes, so it must
+  // match for every update type, not only where the branch name differs.
+  for (const updateType of ALL_TYPES) {
+    assert.ok(
+      splits.includes(
+        `${updateType}: separateMinorPatch is true for github-actions, false for custom.regex`,
+      ),
+      `${updateType}: ${JSON.stringify(splits)}`,
+    );
+  }
+});
+
+test("other branch options set for one lgtm-ci manager only are seen as splits", () => {
+  const cases = [
+    {
+      rule: { matchManagers: ["custom.regex"], separateMinorPatch: true },
+      split: /^patch: branch is renovate\/lgtm-ci for github-actions, renovate\/patch-lgtm-ci /,
+    },
+    {
+      rule: { matchDatasources: ["github-tags"], separateMinorPatch: true },
+      split: /^patch: branch is renovate\/patch-lgtm-ci for github-actions, renovate\/lgtm-ci /,
+    },
+    {
+      rule: { matchManagers: ["github-actions"], separateMajorMinor: false },
+      split: /^major: branch is renovate\/lgtm-ci for github-actions, renovate\/major-lgtm-ci /,
+    },
+    {
+      rule: { matchManagers: ["custom.regex"], separateMultipleMajor: true },
+      split: /^major: branch is renovate\/major-lgtm-ci for github-actions, renovate\/major-0-/,
+    },
+    {
+      rule: { matchManagers: ["github-actions"], separateMultipleMinor: true },
+      split:
+        /^minor: branch is renovate\/minor-0\.126-lgtm-ci for github-actions, renovate\/lgtm-ci /,
+    },
+    {
+      rule: { matchManagers: ["custom.regex"], groupSlug: "lgtm-ci-tooling" },
+      split: /^patch: branch is renovate\/lgtm-ci for github-actions, renovate\/lgtm-ci-tooling /,
+    },
+  ];
+  for (const { rule, split } of cases) {
+    const config = clone();
+    config.packageRules.push(rule);
+    const splits = lgtmCiSplits(config);
+    assert.ok(
+      splits.some((line) => split.test(line)),
+      `${JSON.stringify(rule)}: ${JSON.stringify(splits)}`,
+    );
+  }
+});
+
+test("a branch option set for both lgtm-ci managers is not a split", () => {
+  const rules = [
+    { matchPackageNames: ["/^lgtm-hq\\/lgtm-ci/"], separateMinorPatch: true },
+    { matchManagers: ["github-actions", "custom.regex"], separateMinorPatch: true },
+    { matchManagers: ["github-actions", "custom.regex"], separateMultipleMajor: true },
+    { separateMajorMinor: false },
+  ];
+  for (const rule of rules) {
+    const config = clone();
+    config.packageRules.push(rule);
+    assert.deepEqual(lgtmCiSplits(config), [], JSON.stringify(rule));
+  }
+  const config = clone();
+  config.packageRules.push(rules[0]);
+  for (const pin of LGTM_CI_PINS) {
+    assert.equal(
+      resolveBranch(config, { ...pin, updateType: "patch" }).branch,
+      "renovate/patch-lgtm-ci",
+    );
+  }
+});
+
+// The first rule sets separateMinorPatch false for github-actions, so a
+// top-level true reaches the custom.regex pins only.
+test("a top-level separateMinorPatch is a split while the first rule overrides it", () => {
+  const config = clone();
+  config.separateMinorPatch = true;
+  const [workflow, tooling] = LGTM_CI_PINS.map((pin) =>
+    resolveBranch(config, { ...pin, updateType: "patch" }),
+  );
+  assert.equal(workflow.branch, "renovate/lgtm-ci");
+  assert.equal(tooling.branch, "renovate/patch-lgtm-ci");
+  assert.notDeepEqual(lgtmCiSplits(config), []);
+});
+
+test("the branch resolver sees a split when the lgtm-ci group rule is loosened", () => {
   const loosened = withRule(isLgtmCiGroup, (rule) => [
     { ...rule, matchPackageNames: ["lgtm-hq/lgtm-ci-tools"] },
   ]);
   const [workflow, tooling] = LGTM_CI_PINS.map((pin) =>
-    resolveGroup(loosened.packageRules, { ...pin, updateType: "patch" }),
+    resolveBranch(loosened, { ...pin, updateType: "patch" }),
   );
-  assert.deepEqual(workflow, { groupName: "github-actions" });
-  assert.deepEqual(tooling, {});
+  assert.equal(workflow.groupName, "github-actions");
+  assert.equal(workflow.branch, "renovate/github-actions");
+  assert.equal(tooling.groupName, undefined);
+  assert.equal(tooling.branch, undefined);
+  assert.notDeepEqual(lgtmCiSplits(loosened), []);
 });
 
 test("the name matcher follows the preset's glob and regex forms", () => {

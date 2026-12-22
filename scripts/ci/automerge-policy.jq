@@ -27,6 +27,13 @@
 #     name and slug, so workflow pins (github-actions) and tooling pins
 #     (custom.regex) stay on one branch and under one auto-merge decision.
 #
+# Not checked here: whether another rule sets a branch option
+# (`separateMinorPatch`, `separateMajorMinor`, ...) for only one of the two
+# lgtm-ci managers and so splits their pull request. That depends on which
+# rules match, not on the shape of a rule, so
+# tests/automerge-policy-validator.test.cjs resolves the rules in order and
+# fails when the two managers end up with different options or branches.
+#
 # Prints one line per violation, then `true` or `false`. With `jq -e` the last
 # value sets the exit status.
 #
