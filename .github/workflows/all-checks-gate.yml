@@ -21,7 +21,7 @@ concurrency:
 jobs:
   gate:
     # yamllint disable-line rule:line-length
-    uses: lgtm-hq/lgtm-ci/.github/workflows/reusable-all-checks-gate.yml@48390cc6a7a35c01e67ef803b29251e0f5992978 # v0.128.0
+    uses: lgtm-hq/lgtm-ci/.github/workflows/reusable-all-checks-gate.yml@8d6dc31553fa69547ebc264fcf3def11d83ab334 # v0.129.0
     with:
       egress-policy: block
     permissions:
