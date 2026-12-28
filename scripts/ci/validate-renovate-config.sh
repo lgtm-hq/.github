@@ -80,8 +80,18 @@ jq -e '
 # Exercise runner extraction with JavaScript regexes and fixture workflows,
 # the TypeScript 7 hold lift decision (#105), its workflow contract (#109)
 # and the auto-merge policy check.
-node --test tests/renovate-runner-images.test.cjs tests/astro-check-ts7.test.cjs \
+node --test tests/quiet-mode.test.cjs tests/renovate-runner-images.test.cjs tests/astro-check-ts7.test.cjs \
 	tests/lift-typescript-7-hold-pr.test.cjs tests/typescript-hold-validator.test.cjs \
 	tests/lift-typescript-7-hold-workflow.test.cjs tests/automerge-policy-validator.test.cjs
 # TypeScript 6 hold for Astro sites (#103); may be absent once lifted (#105).
 jq -e -f scripts/ci/typescript-hold.jq renovate-config.json
+# Quiet mode: updates wait for dashboard approval, security updates do not.
+jq -e '
+  [.packageRules[] | select(has("matchRepositories") and .dependencyDashboardApproval == true)] as $quiet
+  | ($quiet | length) == 1
+  and ($quiet[0].matchRepositories == ["/-(sandbox|lab|scratch|canary|ops|infra)$/"])
+  and (.vulnerabilityAlerts | has("dependencyDashboardApproval") | not)
+' renovate-config.json
+jq -e '
+  .dependencyDashboardApproval == true and (has("vulnerabilityAlerts") | not)
+' renovate-quiet.json

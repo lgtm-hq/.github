@@ -21,6 +21,8 @@
 - `SUPPORT.md`: Where and how to get help.
 - `renovate-config.json`: Shared [Renovate](https://docs.renovatebot.com/)
   preset.
+- `renovate-quiet.json`: Optional preset that holds routine updates for
+  approval.
 - `.github/ISSUE_TEMPLATE/`: Default issue templates.
 - `.github/PULL_REQUEST_TEMPLATE.md`: Default PR template.
 - `.github/FUNDING.yml`: GitHub Sponsors configuration.
@@ -39,6 +41,28 @@ Shared configs like `renovate-config.json` are extended by individual repos:
   "extends": ["local>lgtm-hq/.github:renovate-config"]
 }
 ```
+
+### Quiet mode
+
+Quiet mode keeps routine updates from using CI minutes. Renovate lists them on
+the Dependency Dashboard and opens a pull request only after someone ticks the
+box. Security updates still open pull requests straight away.
+
+- Repositories whose names end in `-sandbox`, `-lab`, `-scratch`, `-canary`,
+  `-ops` or `-infra` get it automatically.
+- Any other repository opts in by adding a second preset:
+
+```json
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "local>lgtm-hq/.github:renovate-config",
+    "local>lgtm-hq/.github:renovate-quiet"
+  ]
+}
+```
+
+Never list private repository names in the shared preset.
 
 See [GitHub's documentation on default community health files][docs] for
 details.
