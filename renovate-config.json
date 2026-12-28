@@ -218,6 +218,68 @@
       "groupSlug": "pagefind"
     },
     {
+      "description": "vite and its official plugins peer-depend on each other's majors and minors. vitest stays in test-tools.",
+      "matchPackageNames": ["vite", "@vitejs/**"],
+      "groupName": "vite",
+      "groupSlug": "vite"
+    },
+    {
+      "description": "astro and its official integrations are released together and peer-depend on matching astro versions.",
+      "matchPackageNames": ["astro", "@astrojs/**"],
+      "groupName": "astro",
+      "groupSlug": "astro"
+    },
+    {
+      "description": "@astrojs/check and the Astro language server accept only certain TypeScript versions. Must come after the astro rule so it wins for these packages.",
+      "matchPackageNames": [
+        "typescript",
+        "@astrojs/check",
+        "@astrojs/language-server"
+      ],
+      "groupName": "TypeScript and Astro tooling",
+      "groupSlug": "typescript-astro-tooling"
+    },
+    {
+      "description": "Kobalte is built on solid-js, and the @solidjs packages peer-depend on it.",
+      "matchDatasources": ["npm"],
+      "matchPackageNames": ["solid-js", "@solidjs/**", "@kobalte/**"],
+      "groupName": "solid",
+      "groupSlug": "solid"
+    },
+    {
+      "description": "axum, tower and utoipa share trait versions across crates; a split bump does not compile.",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": [
+        "axum",
+        "axum-*",
+        "tower",
+        "tower-http",
+        "utoipa",
+        "utoipa-*"
+      ],
+      "groupName": "axum ecosystem",
+      "groupSlug": "axum-ecosystem"
+    },
+    {
+      "description": "The typst crates are released together and depend on each other at one version.",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["typst", "typst-*"],
+      "groupName": "typst",
+      "groupSlug": "typst"
+    },
+    {
+      "description": "Jekyll and its plugins resolve together in one Gemfile.lock.",
+      "matchPackageNames": ["jekyll", "jekyll-*"],
+      "groupName": "jekyll",
+      "groupSlug": "jekyll"
+    },
+    {
+      "description": "Ruby test tools, the counterpart of test-tools.",
+      "matchPackageNames": ["rspec", "rspec-*", "simplecov", "simplecov-*"],
+      "groupName": "ruby-test",
+      "groupSlug": "ruby-test"
+    },
+    {
       "description": "Org policy: minor and major updates are never automerged. Only patch, digest, pin and pinDigest updates may be (scripts/ci/automerge-policy.jq enforces this).",
       "matchUpdateTypes": ["minor", "major"],
       "automerge": false
@@ -299,6 +361,11 @@
       "description": "Show version and update type in titles, incl. grouped PRs",
       "matchUpdateTypes": ["major", "minor", "patch"],
       "commitMessageExtra": "to {{newVersion}} ({{updateType}})"
+    },
+    {
+      "description": "Quiet mode by repository name. Updates wait on the Dependency Dashboard until approved, so no branch, pull request or CI run is created. Security updates are exempt: Renovate's vulnerabilityAlerts defaults set dependencyDashboardApproval to false. Repositories with other names extend local>lgtm-hq/.github:renovate-quiet instead; do not list repositories here.",
+      "matchRepositories": ["/-(sandbox|lab|scratch|canary|ops|infra)$/"],
+      "dependencyDashboardApproval": true
     }
   ],
   "lockFileMaintenance": {

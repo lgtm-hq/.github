@@ -85,3 +85,13 @@ node --test tests/renovate-runner-images.test.cjs tests/astro-check-ts7.test.cjs
 	tests/lift-typescript-7-hold-workflow.test.cjs tests/automerge-policy-validator.test.cjs
 # TypeScript 6 hold for Astro sites (#103); may be absent once lifted (#105).
 jq -e -f scripts/ci/typescript-hold.jq renovate-config.json
+# Quiet mode: updates wait for dashboard approval, security updates do not.
+jq -e '
+  [.packageRules[] | select(has("matchRepositories") and .dependencyDashboardApproval == true)] as $quiet
+  | ($quiet | length) == 1
+  and ($quiet[0].matchRepositories == ["/-(sandbox|lab|scratch|canary|ops|infra)$/"])
+  and (.vulnerabilityAlerts | has("dependencyDashboardApproval") | not)
+' renovate-config.json
+jq -e '
+  .dependencyDashboardApproval == true and (has("vulnerabilityAlerts") | not)
+' renovate-quiet.json
