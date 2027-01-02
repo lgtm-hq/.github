@@ -17,21 +17,21 @@ jobs:
       contents: read
       packages: read # pull lintro-image from GHCR in reusable-quality-lint
     # yamllint disable-line rule:line-length
-    uses: lgtm-hq/lgtm-ci/.github/workflows/reusable-quality-lint.yml@cb1e72832766e57d03440b666c40aba5cb6d3111 # v0.132.0
+    uses: lgtm-hq/lgtm-ci/.github/workflows/reusable-quality-lint.yml@64291f7f92a2467055d43eb72fd0e3f2e98a9730 # v0.137.0
     with:
       egress-policy: block
       job-name: "🛠️ Lintro Code Quality"
-      tooling-ref: "cb1e72832766e57d03440b666c40aba5cb6d3111" # v0.132.0
+      tooling-ref: "64291f7f92a2467055d43eb72fd0e3f2e98a9730" # v0.137.0
 
   validate:
     needs: quality
     # yamllint disable-line rule:line-length
-    uses: lgtm-hq/lgtm-ci/.github/workflows/reusable-validate.yml@cb1e72832766e57d03440b666c40aba5cb6d3111 # v0.132.0
+    uses: lgtm-hq/lgtm-ci/.github/workflows/reusable-validate.yml@64291f7f92a2467055d43eb72fd0e3f2e98a9730 # v0.137.0
     with:
       egress-policy: block
       job-name: "🧾 Validate Org Config"
       script: scripts/ci/validate-renovate-config.sh
-      tooling-ref: "cb1e72832766e57d03440b666c40aba5cb6d3111" # v0.132.0
+      tooling-ref: "64291f7f92a2467055d43eb72fd0e3f2e98a9730" # v0.137.0
     permissions:
       contents: read
       pull-requests: write
